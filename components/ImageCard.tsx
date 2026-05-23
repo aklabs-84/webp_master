@@ -14,6 +14,8 @@ export const ImageCard: React.FC<ImageCardProps> = ({ image, onRemove }) => {
     ? Math.round(((image.originalSize - image.webpSize) / image.originalSize) * 100)
     : 0;
 
+  const isHeic = image.originalName.toLowerCase().endsWith('.heic') || image.originalName.toLowerCase().endsWith('.heif');
+
   return (
     <div className="bg-gray-900 border border-gray-800 rounded-xl overflow-hidden group hover:border-gray-600 transition-colors">
       <div className="aspect-square bg-gray-950 relative overflow-hidden flex items-center justify-center">
@@ -23,10 +25,20 @@ export const ImageCard: React.FC<ImageCardProps> = ({ image, onRemove }) => {
             alt={image.originalName} 
             className="w-full h-full object-contain p-2"
           />
+        ) : image.status === 'error' ? (
+          <div className="flex flex-col items-center gap-2 p-4 text-center">
+            <div className="w-12 h-12 rounded-full bg-red-500/10 flex items-center justify-center text-red-500 mb-1">
+              <Info className="w-6 h-6" />
+            </div>
+            <span className="text-sm font-semibold text-red-400">변환 실패</span>
+            <span className="text-[10px] text-gray-500">지원을 하지 않는 파일이거나 손상된 이미지입니다.</span>
+          </div>
         ) : (
           <div className="flex flex-col items-center gap-2">
             <Loader2 className="w-8 h-8 text-blue-500 animate-spin" />
-            <span className="text-xs text-gray-500">변환 중...</span>
+            <span className="text-xs text-blue-400 font-medium">
+              {isHeic ? 'HEIC 고화질 변환 중...' : '변환 중...'}
+            </span>
           </div>
         )}
         
@@ -77,6 +89,14 @@ export const ImageCard: React.FC<ImageCardProps> = ({ image, onRemove }) => {
           >
             <Download size={16} /> 다운로드
           </a>
+        )}
+        {image.status === 'error' && (
+          <button
+            disabled
+            className="w-full py-2 bg-gray-800 text-gray-600 rounded-lg flex items-center justify-center gap-2 text-sm font-medium cursor-not-allowed"
+          >
+            변환 불가
+          </button>
         )}
       </div>
     </div>

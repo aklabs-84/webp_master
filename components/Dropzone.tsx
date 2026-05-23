@@ -19,13 +19,22 @@ export const Dropzone: React.FC<DropzoneProps> = ({ onFilesAdded }) => {
     setIsDragging(false);
   };
 
+  const isImageFile = (file: File) => {
+    const type = file.type.toLowerCase();
+    const name = file.name.toLowerCase();
+    return (
+      type.startsWith('image/') ||
+      type === 'image/heic' ||
+      type === 'image/heif' ||
+      name.endsWith('.heic') ||
+      name.endsWith('.heif')
+    );
+  };
+
   const handleDrop = (e: React.DragEvent) => {
     e.preventDefault();
     setIsDragging(false);
-    // Fixed: Explicitly cast Array.from result to File[] to ensure the 'file' parameter in filter is not 'unknown'
-    const files = (Array.from(e.dataTransfer.files) as File[]).filter(file => 
-      file.type.startsWith('image/')
-    );
+    const files = (Array.from(e.dataTransfer.files) as File[]).filter(isImageFile);
     if (files.length > 0) {
       onFilesAdded(files);
     }
@@ -33,10 +42,7 @@ export const Dropzone: React.FC<DropzoneProps> = ({ onFilesAdded }) => {
 
   const handleFileInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files) {
-      // Fixed: Explicitly cast Array.from result to File[] to ensure the 'file' parameter in filter is not 'unknown'
-      const files = (Array.from(e.target.files) as File[]).filter(file => 
-        file.type.startsWith('image/')
-      );
+      const files = (Array.from(e.target.files) as File[]).filter(isImageFile);
       onFilesAdded(files);
       // Reset input
       e.target.value = '';
@@ -63,7 +69,7 @@ export const Dropzone: React.FC<DropzoneProps> = ({ onFilesAdded }) => {
         onChange={handleFileInputChange}
         className="hidden"
         multiple
-        accept="image/*"
+        accept="image/*,.heic,.heif"
       />
       
       <div className={`p-4 rounded-full transition-transform duration-300 ${isDragging ? 'scale-110 bg-blue-500' : 'bg-gray-800 group-hover:bg-blue-600'}`}>
@@ -73,7 +79,7 @@ export const Dropzone: React.FC<DropzoneProps> = ({ onFilesAdded }) => {
       <div className="text-center">
         <h3 className="text-xl font-semibold mb-2">이미지 파일을 드래그하거나 클릭하세요</h3>
         <p className="text-gray-400 text-sm">
-          JPG, PNG, GIF 이미지들을 한 번에 여러 장 업로드할 수 있습니다.
+          JPG, PNG, GIF, HEIC 이미지들을 한 번에 여러 장 업로드할 수 있습니다.
         </p>
       </div>
 
@@ -82,6 +88,7 @@ export const Dropzone: React.FC<DropzoneProps> = ({ onFilesAdded }) => {
         <span className="px-2 py-1 bg-gray-800 rounded">PNG</span>
         <span className="px-2 py-1 bg-gray-800 rounded">GIF</span>
         <span className="px-2 py-1 bg-gray-800 rounded">WEBP</span>
+        <span className="px-2 py-1 bg-gray-800 rounded">HEIC</span>
       </div>
     </div>
   );

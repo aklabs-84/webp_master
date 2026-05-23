@@ -174,7 +174,11 @@ const App: React.FC = () => {
                 </li>
                 <li className="flex gap-3">
                   <Info size={18} className="text-emerald-500 flex-shrink-0 mt-0.5" />
-                  <span><strong>효율적인 압축</strong>: 고품질을 유지하면서도 JPG/PNG 대비 최대 80% 이상의 용량을 절감합니다.</span>
+                  <span><strong>모바일 HEIC 무손실 변환</strong>: 아이폰/아이패드로 촬영한 고해상도 HEIC/HEIF 이미지를 브라우저 단에서 고속 JPEG/WebP 변환을 무손실 지원합니다.</span>
+                </li>
+                <li className="flex gap-3">
+                  <Info size={18} className="text-emerald-500 flex-shrink-0 mt-0.5" />
+                  <span><strong>메모리 최적화 초경량 엔진</strong>: 대용량 이미지 업로드 시 브라우저 누수 방지(Revoke URL) 설계를 적용하여 모바일 탭 꺼짐 현상이 전혀 없습니다.</span>
                 </li>
                 <li className="flex gap-3">
                   <div className="w-[18px] flex-shrink-0 flex justify-center text-emerald-500 mt-0.5 font-bold">₩</div>
