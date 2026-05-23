@@ -2,11 +2,12 @@
 import { ConversionOptions } from '../types';
 
 /**
- * Converts a HEIC file to JPEG Blob using dynamic import of heic2any.
+ * Converts a HEIC file to JPEG Blob using dynamic import of heic2any with export fallback safety.
  */
 export const convertHeicToJpeg = async (file: File): Promise<Blob> => {
   // Dynamically import heic2any to avoid increasing initial bundle size for non-HEIC users
-  const heic2any = (await import('heic2any')).default;
+  const heicModule = await import('heic2any');
+  const heic2any = heicModule.default || heicModule;
   const converted = await heic2any({
     blob: file,
     toType: 'image/jpeg',
@@ -17,6 +18,8 @@ export const convertHeicToJpeg = async (file: File): Promise<Blob> => {
 
 /**
  * Converts a file to WebP format in the browser.
+ * Uses a double-safety fallback strategy: tries memory-efficient URL.createObjectURL first,
+ * and falls back to FileReader.readAsDataURL under strict CSP/sandboxed webview constraints.
  */
 export const convertFileToWebP = async (
   file: File,
@@ -40,53 +43,71 @@ export const convertFileToWebP = async (
     }
   }
 
-  return new Promise((resolve, reject) => {
-    // 2. Use URL.createObjectURL for memory-efficient loading instead of FileReader.readAsDataURL
-    const objectUrl = URL.createObjectURL(workingFile);
-    const img = new Image();
+  // Core canvas rendering helper
+  const loadImageAndConvertToWebP = (imageSrc: string): Promise<{ blob: Blob; width: number; height: number }> => {
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => {
+        const canvas = document.createElement('canvas');
+        canvas.width = img.width;
+        canvas.height = img.height;
+        const ctx = canvas.getContext('2d');
+        
+        if (!ctx) {
+          reject(new Error('Canvas context could not be created'));
+          return;
+        }
 
-    img.onload = () => {
-      const canvas = document.createElement('canvas');
-      canvas.width = img.width;
-      canvas.height = img.height;
-      const ctx = canvas.getContext('2d');
-      
-      if (!ctx) {
-        URL.revokeObjectURL(objectUrl);
-        reject(new Error('Canvas context could not be created'));
-        return;
-      }
+        ctx.drawImage(img, 0, 0);
+        
+        canvas.toBlob(
+          (blob) => {
+            if (blob) {
+              resolve({
+                blob,
+                width: img.width,
+                height: img.height,
+              });
+            } else {
+              reject(new Error('Conversion to WebP failed'));
+            }
+          },
+          'image/webp',
+          options.quality
+        );
+      };
+      img.onerror = () => reject(new Error('Image loading failed'));
+      img.src = imageSrc;
+    });
+  };
 
-      ctx.drawImage(img, 0, 0);
-      
-      canvas.toBlob(
-        (blob) => {
-          // Immediately revoke the object URL to free browser memory
-          URL.revokeObjectURL(objectUrl);
-          
-          if (blob) {
-            resolve({
-              blob,
-              width: img.width,
-              height: img.height,
-            });
-          } else {
-            reject(new Error('Conversion to WebP failed'));
-          }
-        },
-        'image/webp',
-        options.quality
-      );
-    };
+  // Try 1st line of defense: URL.createObjectURL (High Performance & Low Memory)
+  const objectUrl = URL.createObjectURL(workingFile);
+  try {
+    const result = await loadImageAndConvertToWebP(objectUrl);
+    URL.revokeObjectURL(objectUrl);
+    return result;
+  } catch (urlError) {
+    // Immediately clean up the metadata URL
+    URL.revokeObjectURL(objectUrl);
+    console.warn('URL.createObjectURL failed, trying 2nd line of defense (FileReader fallback):', urlError);
 
-    img.onerror = () => {
-      // Immediately revoke on error as well
-      URL.revokeObjectURL(objectUrl);
-      reject(new Error('Image loading failed'));
-    };
-
-    img.src = objectUrl;
-  });
+    // Try 2nd line of defense: FileReader.readAsDataURL (100% Compatibility Fallback)
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = async (e) => {
+        try {
+          const dataUrl = e.target?.result as string;
+          const result = await loadImageAndConvertToWebP(dataUrl);
+          resolve(result);
+        } catch (readerError) {
+          reject(readerError);
+        }
+      };
+      reader.onerror = () => reject(new Error('File reading failed'));
+      reader.readAsDataURL(workingFile);
+    });
+  }
 };
 
 /**
