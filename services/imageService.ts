@@ -18,8 +18,7 @@ export const convertHeicToJpeg = async (file: File): Promise<Blob> => {
 
 /**
  * Converts a file to WebP format in the browser.
- * Uses a double-safety fallback strategy: tries memory-efficient URL.createObjectURL first,
- * and falls back to FileReader.readAsDataURL under strict CSP/sandboxed webview constraints.
+ * Highly compatible, memory-safe, and yields to the main thread to prevent mobile lag.
  */
 export const convertFileToWebP = async (
   file: File,
@@ -27,7 +26,10 @@ export const convertFileToWebP = async (
 ): Promise<{ blob: Blob; width: number; height: number }> => {
   let workingFile: File | Blob = file;
 
-  // 1. Check if the file is HEIC/HEIF
+  // 1. Yield to the main thread (allows browser GC and UI rendering to breathe, preventing mobile freezing)
+  await new Promise((resolve) => setTimeout(resolve, 50));
+
+  // 2. Check if the file is HEIC/HEIF
   const isHeic = 
     file.name.toLowerCase().endsWith('.heic') || 
     file.name.toLowerCase().endsWith('.heif') || 
@@ -39,22 +41,32 @@ export const convertFileToWebP = async (
       workingFile = await convertHeicToJpeg(file);
     } catch (error) {
       console.error('HEIC to JPEG conversion failed:', error);
-      throw new Error('HEIC 이미지 변환 중 오류가 발생했습니다.');
+      throw new Error('HEIC 이미지 디코딩에 실패했습니다. (손상된 파일이거나 변환 지연)');
     }
   }
 
-  // Core canvas rendering helper
-  const loadImageAndConvertToWebP = (imageSrc: string): Promise<{ blob: Blob; width: number; height: number }> => {
-    return new Promise((resolve, reject) => {
+  // 3. 100% compatible FileReader base64 strategy
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = (e) => {
       const img = new Image();
       img.onload = () => {
+        // Safe check for image dimension load errors using naturalWidth/naturalHeight
+        const width = img.naturalWidth || img.width;
+        const height = img.naturalHeight || img.height;
+
+        if (width === 0 || height === 0) {
+          reject(new Error('이미지 해상도 정보를 파악할 수 없습니다.'));
+          return;
+        }
+
         const canvas = document.createElement('canvas');
-        canvas.width = img.width;
-        canvas.height = img.height;
+        canvas.width = width;
+        canvas.height = height;
         const ctx = canvas.getContext('2d');
         
         if (!ctx) {
-          reject(new Error('Canvas context could not be created'));
+          reject(new Error('캔버스 2D 컨텍스트 생성에 실패했습니다.'));
           return;
         }
 
@@ -65,49 +77,25 @@ export const convertFileToWebP = async (
             if (blob) {
               resolve({
                 blob,
-                width: img.width,
-                height: img.height,
+                width,
+                height,
               });
             } else {
-              reject(new Error('Conversion to WebP failed'));
+              reject(new Error('WebP 변환 압축에 실패했습니다. (브라우저 메모리 부족)'));
             }
           },
           'image/webp',
           options.quality
         );
       };
-      img.onerror = () => reject(new Error('Image loading failed'));
-      img.src = imageSrc;
-    });
-  };
-
-  // Try 1st line of defense: URL.createObjectURL (High Performance & Low Memory)
-  const objectUrl = URL.createObjectURL(workingFile);
-  try {
-    const result = await loadImageAndConvertToWebP(objectUrl);
-    URL.revokeObjectURL(objectUrl);
-    return result;
-  } catch (urlError) {
-    // Immediately clean up the metadata URL
-    URL.revokeObjectURL(objectUrl);
-    console.warn('URL.createObjectURL failed, trying 2nd line of defense (FileReader fallback):', urlError);
-
-    // Try 2nd line of defense: FileReader.readAsDataURL (100% Compatibility Fallback)
-    return new Promise((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = async (e) => {
-        try {
-          const dataUrl = e.target?.result as string;
-          const result = await loadImageAndConvertToWebP(dataUrl);
-          resolve(result);
-        } catch (readerError) {
-          reject(readerError);
-        }
-      };
-      reader.onerror = () => reject(new Error('File reading failed'));
-      reader.readAsDataURL(workingFile);
-    });
-  }
+      
+      img.onerror = () => reject(new Error('이미지 디코딩 로드에 실패했습니다. (손상된 리소스)'));
+      img.src = e.target?.result as string;
+    };
+    
+    reader.onerror = () => reject(new Error('파일 데이터 리딩에 실패했습니다.'));
+    reader.readAsDataURL(workingFile);
+  });
 };
 
 /**
